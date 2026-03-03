@@ -6,6 +6,28 @@
 
 import type { Terminal } from '@xterm/headless';
 
+/**
+ * Extracts the OSC-8 link URI for a given cell using xterm.js internal APIs.
+ * These fields (_urlId on BufferCell and _oscLinkService on Terminal) are private
+ * and not part of the public API (tested against @xterm/headless ^5.x). If the
+ * internals change, this helper returns null gracefully rather than throwing.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const getLinkUri = (cell: any, terminal: Terminal): string | null => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const urlId = cell?.extended?._urlId;
+    if (urlId === undefined || urlId === null) return null;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-type-assertion
+    const termCore = (terminal as unknown as { _core: any })._core;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const uri = termCore?._oscLinkService?.getLinkData(urlId)?.uri;
+    return typeof uri === 'string' ? uri : null;
+  } catch {
+    return null;
+  }
+};
+
 export const generateSvgForTerminal = (terminal: Terminal): string => {
   const activeBuffer = terminal.buffer.active;
 
@@ -187,16 +209,7 @@ export const generateSvgForTerminal = (terminal: Terminal): string => {
       const isItalic = !!cell.isItalic();
       const isUnderline = !!cell.isUnderline();
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment
-      const urlId = (cell as any).extended?._urlId;
-      let linkUri: string | null = null;
-      if (urlId !== undefined) {
-        /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/no-explicit-any */
-        linkUri =
-          (terminal as any)._core?._oscLinkService?.getLinkData(urlId)?.uri ||
-          null;
-        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/no-explicit-any */
-      }
+      const linkUri = getLinkUri(cell, terminal);
 
       let chars = cell.getChars();
       if (chars === '') chars = ' '.repeat(cellWidth);
